@@ -59,6 +59,7 @@ import io.github.knap43.musicplayer.ui.components.moved
 import io.github.knap43.musicplayer.ui.components.movedAfterCurrent
 import io.github.knap43.musicplayer.ui.components.queryTokens
 import io.github.knap43.musicplayer.ui.components.rememberSearchState
+import io.github.knap43.musicplayer.ui.components.reveal
 import io.github.knap43.musicplayer.ui.components.ScreenScaffold
 import io.github.knap43.musicplayer.ui.components.TrackRow
 import io.github.knap43.musicplayer.ui.components.describeLength
@@ -70,7 +71,14 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 private val Loading = PlaylistEntity(id = -1, name = "", createdAt = 0)
 
 @Composable
-fun PlaylistScreen(vm: MainViewModel, playlistId: Long, onBack: () -> Unit) {
+fun PlaylistScreen(
+    vm: MainViewModel,
+    playlistId: Long,
+    onBack: () -> Unit,
+    /** Scroll to the song being played, then call [onRevealed]. */
+    revealCurrent: Boolean = false,
+    onRevealed: () -> Unit = {},
+) {
     val playlist by remember(playlistId) { vm.playlist(playlistId) }.collectAsState(initial = Loading)
     val entries by remember(playlistId) { vm.playlistTracks(playlistId) }.collectAsState(initial = emptyList())
     val playerState by vm.playerState.collectAsStateWithLifecycle()
@@ -125,6 +133,16 @@ fun PlaylistScreen(vm: MainViewModel, playlistId: Long, onBack: () -> Unit) {
             vm.setPlaylistOrder(list.id, list.name, order)
         }
         val listState = rememberLazyListState()
+        LaunchedEffect(revealCurrent, local.isEmpty()) {
+            if (!revealCurrent || local.isEmpty()) return@LaunchedEffect
+            search.close()
+            val index = local.indexOfFirst { it.track.id == playerState.mediaId }
+            try {
+                if (index >= 0) listState.reveal(index + 1) // the header comes first
+            } finally {
+                onRevealed() // also when a touch interrupts the scrolling
+            }
+        }
         val reorder = rememberReorderableLazyListState(listState) { from, to ->
             val f = local.indexOfFirst { it.entryId == from.key }
             val t = local.indexOfFirst { it.entryId == to.key }

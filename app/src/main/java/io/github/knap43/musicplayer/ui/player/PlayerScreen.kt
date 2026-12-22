@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -75,7 +77,7 @@ import io.github.knap43.musicplayer.ui.components.formatDuration
 import kotlinx.coroutines.delay
 
 @Composable
-fun PlayerScreen(vm: MainViewModel) {
+fun PlayerScreen(vm: MainViewModel, onOpenSource: (QueueSource) -> Unit) {
     val state by vm.playerState.collectAsStateWithLifecycle()
     if (!state.hasMedia) {
         EmptyState(
@@ -154,7 +156,7 @@ fun PlayerScreen(vm: MainViewModel) {
             }
 
             Spacer(Modifier.height(16.dp))
-            TrackInfo(state, coverPath, showThumbnail = showLyrics)
+            TrackInfo(state, coverPath, showThumbnail = showLyrics, onOpenSource)
             Spacer(Modifier.height(12.dp))
             SeekBar(position, state.durationMs, onSeek = { vm.player.seekTo(it); position = it })
             Controls(state, vm)
@@ -226,8 +228,20 @@ private fun Header(source: QueueSource?, hasLyrics: Boolean, showingLyrics: Bool
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrackInfo(state: PlayerState, coverPath: String?, showThumbnail: Boolean) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun TrackInfo(state: PlayerState, coverPath: String?, showThumbnail: Boolean, onOpenSource: (QueueSource) -> Unit) {
+    val source = state.source
+    // The album and playlist screens double as the queue, so the song leads to the one it plays from.
+    val open = if (source == null) {
+        Modifier
+    } else {
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                onClickLabel = if (source.kind == QueueSource.Kind.ALBUM) "Open album" else "Open playlist",
+                onClick = { onOpenSource(source) },
+            )
+    }
+    Row(Modifier.fillMaxWidth().then(open).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (showThumbnail) {
             CoverArt(coverPath, Modifier.size(52.dp), cornerRadius = 8.dp)
             Spacer(Modifier.width(14.dp))

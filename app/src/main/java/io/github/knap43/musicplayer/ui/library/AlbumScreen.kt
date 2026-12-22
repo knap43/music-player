@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,11 +61,19 @@ import io.github.knap43.musicplayer.ui.components.moved
 import io.github.knap43.musicplayer.ui.components.movedAfterCurrent
 import io.github.knap43.musicplayer.ui.components.queryTokens
 import io.github.knap43.musicplayer.ui.components.rememberSearchState
+import io.github.knap43.musicplayer.ui.components.reveal
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
-fun AlbumScreen(vm: MainViewModel, albumId: String, onBack: () -> Unit) {
+fun AlbumScreen(
+    vm: MainViewModel,
+    albumId: String,
+    onBack: () -> Unit,
+    /** Scroll to the song being played, then call [onRevealed]. */
+    revealCurrent: Boolean = false,
+    onRevealed: () -> Unit = {},
+) {
     val album by remember(albumId) { vm.album(albumId) }.collectAsState(initial = null)
     val tracks by remember(albumId) { vm.albumTracks(albumId) }.collectAsState(initial = emptyList())
     val playerState by vm.playerState.collectAsStateWithLifecycle()
@@ -109,6 +118,16 @@ fun AlbumScreen(vm: MainViewModel, albumId: String, onBack: () -> Unit) {
             vm.followOrder(source, ids)
         }
         val listState = rememberLazyListState()
+        LaunchedEffect(revealCurrent, ordered.isEmpty()) {
+            if (!revealCurrent || ordered.isEmpty()) return@LaunchedEffect
+            search.close()
+            val index = ordered.indexOfFirst { it.id == playerState.mediaId }
+            try {
+                if (index >= 0) listState.reveal(index + 1) // the header comes first
+            } finally {
+                onRevealed() // also when a touch interrupts the scrolling
+            }
+        }
         val reorder = rememberReorderableLazyListState(listState) { from, to ->
             // Read the state, not `ordered`: several moves can land before the next recomposition.
             val ids = order ?: tracks.map { it.id }

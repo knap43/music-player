@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.knap43.musicplayer.playback.QueueSource
 import io.github.knap43.musicplayer.ui.components.AddToPlaylistDialog
 import io.github.knap43.musicplayer.ui.components.LocalIsCurrentPage
 import io.github.knap43.musicplayer.ui.components.MiniPlayer
@@ -84,8 +85,28 @@ fun AppRoot(vm: MainViewModel, openPlayerRequests: Flow<Unit>) {
     var openAlbumId by rememberSaveable { mutableStateOf<String?>(null) }
     var openPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    /** The album or playlist that should scroll to the current song once it is on screen. */
+    var revealIn by remember { mutableStateOf<QueueSource?>(null) }
+
     fun showTab(tab: Tab) {
         scope.launch { pager.animateScrollToPage(tabs.indexOf(tab)) }
+    }
+
+    /** Opens the album or playlist being played, at the current song. */
+    fun openSource(source: QueueSource) {
+        when (source.kind) {
+            QueueSource.Kind.ALBUM -> {
+                // An album whose folder has since been removed has nothing to show.
+                val exists = vm.albums.value?.any { it.id == source.id } != false
+                openAlbumId = source.id.takeIf { exists }
+                showTab(Tab.Library)
+            }
+            QueueSource.Kind.PLAYLIST -> {
+                openPlaylistId = source.id.toLongOrNull()
+                showTab(Tab.Playlists)
+            }
+        }
+        revealIn = source
     }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
@@ -163,14 +184,30 @@ fun AppRoot(vm: MainViewModel, openPlayerRequests: Flow<Unit>) {
                     Tab.Library -> DetailStack(
                         detail = openAlbumId,
                         root = { LibraryScreen(vm, onOpenAlbum = { openAlbumId = it }) },
-                        detailContent = { id -> AlbumScreen(vm, id, onBack = { openAlbumId = null }) },
+                        detailContent = { id ->
+                            AlbumScreen(
+                                vm,
+                                id,
+                                onBack = { openAlbumId = null },
+                                revealCurrent = revealIn?.let { it.kind == QueueSource.Kind.ALBUM && it.id == id } == true,
+                                onRevealed = { revealIn = null },
+                            )
+                        },
                     )
                     Tab.Playlists -> DetailStack(
                         detail = openPlaylistId,
                         root = { PlaylistsScreen(vm, onOpenPlaylist = { openPlaylistId = it }) },
-                        detailContent = { id -> PlaylistScreen(vm, id, onBack = { openPlaylistId = null }) },
+                        detailContent = { id ->
+                            PlaylistScreen(
+                                vm,
+                                id,
+                                onBack = { openPlaylistId = null },
+                                revealCurrent = revealIn?.let { it.kind == QueueSource.Kind.PLAYLIST && it.id == id.toString() } == true,
+                                onRevealed = { revealIn = null },
+                            )
+                        },
                     )
-                    Tab.Player -> PlayerScreen(vm)
+                    Tab.Player -> PlayerScreen(vm, onOpenSource = ::openSource)
                 }
             }
         }
