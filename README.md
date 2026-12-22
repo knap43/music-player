@@ -29,7 +29,8 @@ A local-files music player for Android, written in Kotlin with Jetpack Compose a
   remove it.
 - **Player**: cover art, seek bar, previous / play-pause / next, shuffle and repeat. The queue is
   the active album or playlist, and the screen shows which one it is playing from; tap the song
-  to open it there.
+  to open it there. The strip above the tab bar does the same. An album whose songs you have
+  rearranged keeps that order for as long as it is playing.
 - **Lyrics** shown on top of a blurred copy of the cover. Synced (LRC) lyrics highlight and follow
   the current line; tap a line to jump to it. Lyrics are read from, in order of preference:
   a sidecar `.lrc` file with the same name as the track, ID3 `SYLT`/`USLT`, or a

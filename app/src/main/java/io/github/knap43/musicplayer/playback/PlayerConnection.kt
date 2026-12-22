@@ -41,10 +41,20 @@ class PlayerConnection(private val context: Context) {
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
+    /** A song in the queue and the list it came from. */
+    data class QueueItem(val mediaId: String, val source: QueueSource?)
+
+    private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
+    /** The queue in its own order, which shuffle does not change. */
+    val queue: StateFlow<List<QueueItem>> = _queue.asStateFlow()
+
     val currentPositionMs: Long get() = controller?.currentPosition ?: 0L
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = publish(player)
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) publishQueue(player)
+            publish(player)
+        }
     }
 
     fun connect() {
@@ -61,6 +71,7 @@ class PlayerConnection(private val context: Context) {
             }
             controller = c
             c.addListener(listener)
+            publishQueue(c)
             publish(c)
             pending.toList().forEach { it(c) }
             pending.clear()
@@ -81,6 +92,13 @@ class PlayerConnection(private val context: Context) {
         } else {
             pending += block
             connect()
+        }
+    }
+
+    private fun publishQueue(player: Player) {
+        _queue.value = List(player.mediaItemCount) { i ->
+            val item = player.getMediaItemAt(i)
+            QueueItem(item.mediaId, QueueSource.fromBundle(item.mediaMetadata.extras))
         }
     }
 

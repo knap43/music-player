@@ -62,6 +62,7 @@ import io.github.knap43.musicplayer.ui.components.movedAfterCurrent
 import io.github.knap43.musicplayer.ui.components.queryTokens
 import io.github.knap43.musicplayer.ui.components.rememberSearchState
 import io.github.knap43.musicplayer.ui.components.reveal
+import io.github.knap43.musicplayer.playback.QueueSource
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -78,10 +79,21 @@ fun AlbumScreen(
     val tracks by remember(albumId) { vm.albumTracks(albumId) }.collectAsState(initial = emptyList())
     val playerState by vm.playerState.collectAsStateWithLifecycle()
     val search = rememberSearchState()
-    // A custom order lives only while the album is open; closing it drops back to the album's own.
+    val queue by vm.player.queue.collectAsStateWithLifecycle()
+    val isActiveSource = playerState.source?.let { it.kind == QueueSource.Kind.ALBUM && it.id == albumId } == true
+    // While the album is playing, it is shown in the order the queue will play it.
+    val queueOrder = remember(queue, tracks, isActiveSource) {
+        if (!isActiveSource) return@remember null
+        queue.filter { it.source?.kind == QueueSource.Kind.ALBUM && it.source.id == albumId }
+            .map { it.mediaId }
+            .takeIf { ids -> ids.size == tracks.size && ids.toSet() == tracks.mapTo(HashSet()) { it.id } }
+    }
+    // An order dragged here. The queue takes it over if the album is playing; otherwise it lives
+    // only while the album is open, and closing it drops back to the album's own.
     var order by remember(albumId) { mutableStateOf<List<String>?>(null) }
-    val ordered = remember(tracks, order) {
-        val ids = order ?: return@remember tracks
+    LaunchedEffect(order, queueOrder) { if (order != null && order == queueOrder) order = null }
+    val ordered = remember(tracks, order, queueOrder) {
+        val ids = order ?: queueOrder ?: return@remember tracks
         val byId = tracks.associateBy { it.id }
         val known = ids.toHashSet()
         ids.mapNotNull(byId::get) + tracks.filter { it.id !in known }
@@ -111,7 +123,6 @@ fun AlbumScreen(
     ) { padding ->
         val current = album ?: return@ScreenScaffold
         val source = vm.albumSource(current)
-        val isActiveSource = playerState.source?.let { it.kind == source.kind && it.id == source.id } == true
         fun commit(tracksInOrder: List<TrackEntity>) {
             val ids = tracksInOrder.map { it.id }
             order = ids
@@ -130,7 +141,7 @@ fun AlbumScreen(
         }
         val reorder = rememberReorderableLazyListState(listState) { from, to ->
             // Read the state, not `ordered`: several moves can land before the next recomposition.
-            val ids = order ?: tracks.map { it.id }
+            val ids = order ?: queueOrder ?: tracks.map { it.id }
             val f = ids.indexOf(from.key)
             val t = ids.indexOf(to.key)
             if (f >= 0 && t >= 0) order = ids.moved(f, t)
@@ -146,7 +157,7 @@ fun AlbumScreen(
                     AlbumHeader(
                         current,
                         shuffle = playerState.shuffle,
-                        onPlay = { if (order == null) vm.playAlbum(current) else vm.playAlbumTracks(current, ordered) },
+                        onPlay = { if (order == null && queueOrder == null) vm.playAlbum(current) else vm.playAlbumTracks(current, ordered) },
                         onShuffleChange = vm::setShuffle,
                     )
                 }

@@ -139,7 +139,7 @@ fun AppRoot(vm: MainViewModel, openPlayerRequests: Flow<Unit>) {
                     enter = slideInVertically { it } + expandVertically(expandFrom = Alignment.Top),
                     exit = slideOutVertically { it } + shrinkVertically(shrinkTowards = Alignment.Top),
                 ) {
-                    MiniPlayer(playerState, vm.player, onOpen = { showTab(Tab.Player) })
+                    MiniPlayer(playerState, vm.player, onOpen = { playerState.source?.let(::openSource) ?: showTab(Tab.Player) })
                 }
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     tabs.forEach { tab ->
